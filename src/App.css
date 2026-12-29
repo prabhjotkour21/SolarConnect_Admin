@@ -322,6 +322,194 @@
   font-size: 14px;
 }
 
+.dashboard-card {
+  justify-content: flex-start;
+}
+
+.dashboard-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.dashboard-toolbar .help-text {
+  margin-bottom: 0;
+}
+
+.dashboard-toolbar .upload-button {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+.dashboard-stats {
+  display: grid;
+  margin-top: 22px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dashboard-stat {
+  display: grid;
+  min-height: 86px;
+  padding: 15px;
+  align-content: space-between;
+  color: #52656b;
+  background: #f4f8f6;
+  border: 1px solid #e1e9e6;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.dashboard-stat strong {
+  color: #216b5b;
+  font-size: 25px;
+  line-height: 1;
+}
+
+.dashboard-user-list {
+  display: grid;
+  margin-top: 22px;
+  gap: 16px;
+}
+
+.dashboard-user-card,
+.unassigned-devices {
+  min-width: 0;
+  padding: 18px;
+  background: #fbfcfc;
+  border: 1px solid #e1e9e6;
+  border-radius: 11px;
+}
+
+.dashboard-user-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dashboard-user-heading h3,
+.unassigned-devices h3 {
+  margin: 0;
+  color: #263943;
+  font-size: 16px;
+}
+
+.dashboard-user-heading p,
+.empty-device-list {
+  margin: 4px 0 0;
+  color: #667780;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.user-device-count {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  color: #286d5e;
+  background: #eaf4f1;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.dashboard-device-table {
+  min-width: 840px;
+}
+
+.dashboard-device-table td {
+  vertical-align: middle;
+}
+
+.dashboard-device-table .secondary-button {
+  margin-top: 0;
+}
+
+.dashboard-device-table .form-message {
+  margin: 0;
+}
+
+.log-file-control,
+.display-data-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.log-file-input {
+  width: 80px;
+  padding: 9px 10px;
+  border: 1px solid #d5e0dc;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.display-data {
+  overflow: hidden;
+  border: 1px solid #d5e0dc;
+  border-radius: 10px;
+}
+
+.display-data-header {
+  padding: 10px 14px;
+  background: #f2f7f5;
+}
+
+.display-data-header a {
+  text-decoration: none;
+}
+
+.display-data-packets {
+  max-height: 360px;
+  margin: 0;
+  padding: 0 14px 0 48px;
+  overflow-y: auto;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+}
+
+.display-data-packets li {
+  padding: 7px 0;
+  border-bottom: 1px solid #edf2f0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.display-data-packets li:last-child {
+  border-bottom: 0;
+}
+
+.device-secondary {
+  display: block;
+  margin-top: 3px;
+  color: #72837d;
+  font-size: 11px;
+}
+
+.registration-badge {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.registration-badge.verified {
+  color: #23634f;
+  background: #e3f3e9;
+}
+
+.registration-badge.pending {
+  color: #805b1b;
+  background: #fff2d8;
+}
+
+.unassigned-devices {
+  margin-top: 20px;
+}
+
 .prepare-card {
   margin-bottom: 20px;
 }
@@ -692,6 +880,24 @@
   .list-toolbar {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .dashboard-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dashboard-toolbar .upload-button {
+    align-self: flex-start;
+  }
+
+  .dashboard-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-user-card,
+  .unassigned-devices {
+    padding: 14px;
   }
 }
 
