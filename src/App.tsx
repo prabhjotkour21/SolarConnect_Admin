@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { Fragment, useState, type ChangeEvent, type FormEvent } from 'react';
 import './App.css';
 import { uploadSetupFile } from './services/setupFileApi';
 import {
@@ -10,17 +10,25 @@ import {
   type AdminFileRecord,
   type PreparedAdminFile,
 } from './services/adminFilesApi';
+import {
+  getAdminDashboard,
+  requestDisplayFile,
+  type AdminDashboardDevice,
+  type AdminDashboardSnapshot,
+} from './services/adminDashboardApi';
 
 const ADMIN_USERNAME = 'admin';
 const ADMIN_PASSWORD = 'admin123';
 
 type AdminPage =
+  | 'dashboard'
   | 'setup-upload'
   | 'setup-list'
   | 'firmware-upload'
   | 'firmware-list';
 
 const adminPages: { id: AdminPage; label: string }[] = [
+  { id: 'dashboard', label: 'Users & devices' },
   { id: 'setup-upload', label: 'Setup file add / update' },
   { id: 'setup-list', label: 'Get all setup files' },
   { id: 'firmware-upload', label: 'Firmware file add / update' },
@@ -51,7 +59,7 @@ function App() {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [loginError, setLoginError] = useState('');
-  const [activePage, setActivePage] = useState<AdminPage>('setup-upload');
+  const [activePage, setActivePage] = useState<AdminPage>('dashboard');
   const [file, setFile] = useState<File | null>(null);
   const [preparedFile, setPreparedFile] = useState<PreparedAdminFile | null>(null);
   const [isPreparingFile, setIsPreparingFile] = useState(false);
@@ -69,6 +77,14 @@ function App() {
   const [fileRecords, setFileRecords] = useState<AdminFileRecord[] | null>(null);
   const [isLoadingList, setIsLoadingList] = useState(false);
   const [listError, setListError] = useState('');
+  const [dashboard, setDashboard] = useState<AdminDashboardSnapshot | null>(null);
+  const [dashboardError, setDashboardError] = useState('');
+  const [isLoadingDashboard, setIsLoadingDashboard] = useState(false);
+  const [displayFile, setDisplayFile] = useState<{
+    deviceId: string;
+    status: 'loading' | 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,7 +111,10 @@ function App() {
     setPrepareMessage('');
     setMessage('');
     setFileRecords(null);
-    setActivePage('setup-upload');
+    setDashboard(null);
+    setDisplayFile(null);
+    setDashboardError('');
+    setActivePage('dashboard');
     setIsPasswordVisible(false);
   }
 
@@ -109,6 +128,7 @@ function App() {
     setMessage('');
     setFileRecords(null);
     setListError('');
+    setDashboardError('');
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -241,6 +261,117 @@ function App() {
     }
   }
 
+  async function handleLoadDashboard() {
+    setIsLoadingDashboard(true);
+    setDashboardError('');
+    try {
+      setDashboard(await getAdminDashboard(adminApiKey));
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error ? error.message : 'Could not load users and devices.',
+      );
+    } finally {
+      setIsLoadingDashboard(false);
+    }
+  }
+
+  async function handleDisplayRequest(deviceId: string) {
+    setDisplayFile({ deviceId, status: 'loading', text: 'Waiting for the device...' });
+    try {
+      const text = await requestDisplayFile(deviceId, adminApiKey);
+      setDisplayFile({ deviceId, status: 'success', text });
+    } catch (error) {
+      setDisplayFile({
+        deviceId,
+        status: 'error',
+        text: error instanceof Error ? error.message : 'Could not request the display file.',
+      });
+    }
+  }
+
+  function renderDeviceRow(device: AdminDashboardDevice) {
+    return (
+      <Fragment key={device.deviceId}>
+        <tr>
+          <td>
+            <strong>{device.deviceId}</strong>
+            <span className="device-secondary">App ID: {device.appId}</span>
+          </td>
+          <td>{device.productVersion}</td>
+          <td>
+            <span className={`registration-badge ${device.registrationStatus}`}>
+              {device.registrationStatus}
+            </span>
+          </td>
+          <td>
+            {device.espAliveAt
+              ? new Date(device.espAliveAt).toLocaleString()
+              : 'ESP32 hello not received'}
+          </td>
+          <td>
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => void handleDisplayRequest(device.deviceId)}
+              disabled={displayFile?.status === 'loading'}
+            >
+              Request
+            </button>
+          </td>
+          <td>
+            <div className="log-file-control">
+              <input
+                className="log-file-input"
+                type="number"
+                min="0"
+                max="9999"
+                placeholder="File no."
+                aria-label={`Log file number for ${device.deviceId}`}
+              />
+              {/* TODO: connect when the log file API is ready. */}
+              <button className="secondary-button" type="button" disabled>
+                Request
+              </button>
+            </div>
+          </td>
+        </tr>
+        {displayFile?.deviceId === device.deviceId && (
+          <tr>
+            <td colSpan={6}>
+              {displayFile.status === 'success' ? (
+                <div className="display-data">
+                  <div className="display-data-header">
+                    <strong>Display data</strong>
+                    <a
+                      className="secondary-button"
+                      href={`data:text/plain;charset=utf-8,${encodeURIComponent(displayFile.text)}`}
+                      download={`${device.deviceId}-display.txt`}
+                    >
+                      Download
+                    </a>
+                  </div>
+                  {/* Every packet starts with ##, so show one packet per line. */}
+                  <ol className="display-data-packets">
+                    {displayFile.text.split(/(?=##)/).map((packet, index) => (
+                      <li key={index}>{packet}</li>
+                    ))}
+                  </ol>
+                </div>
+              ) : (
+                <p
+                  className={`form-message ${displayFile.status === 'error' ? 'error' : 'info'}`}
+                  role="status"
+                >
+                  {displayFile.text}
+                </p>
+              )}
+            </td>
+          </tr>
+        )}
+      </Fragment>
+    );
+  }
+
   if (!isLoggedIn) {
     return (
       <main className="admin-page" key="login">
@@ -326,6 +457,20 @@ function App() {
               </span>
             </label>
 
+            {/* TODO: testing only, remove later. */}
+            {import.meta.env.DEV && (
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => {
+                  setUsername(ADMIN_USERNAME);
+                  setPassword(ADMIN_PASSWORD);
+                }}
+              >
+                Use test login: {ADMIN_USERNAME} / {ADMIN_PASSWORD}
+              </button>
+            )}
+
             <button className="upload-button" type="submit">
               <HoverText text="Sign in" />
             </button>
@@ -345,6 +490,11 @@ function App() {
     AdminPage,
     { title: string; heading: string; description: string }
   > = {
+    dashboard: {
+      title: 'Users & devices',
+      heading: 'Registered users and ESP32 devices',
+      description: 'View registered users and their devices.',
+    },
     'setup-upload': {
       title: 'Setup files',
       heading: 'Add or update setup',
@@ -384,7 +534,115 @@ function App() {
           </p>
         </header>
 
-        {isListPage ? (
+        {activePage === 'dashboard' ? (
+          <section className="upload-card dashboard-card">
+            <div className="dashboard-toolbar">
+              <div>
+                <h2>
+                  <HoverText text={currentPage.heading} />
+                </h2>
+              </div>
+              <button
+                className="upload-button"
+                type="button"
+                onClick={() => void handleLoadDashboard()}
+                disabled={!adminApiKey.trim() || isLoadingDashboard}
+              >
+                {isLoadingDashboard ? 'Loading...' : 'Load / refresh'}
+              </button>
+            </div>
+
+            {!adminApiKey.trim() && (
+              <p className="form-message info" role="status">
+                Enter the Admin API key in the right menu to load the dashboard.
+              </p>
+            )}
+            {dashboardError && (
+              <p className="form-message error" role="alert">{dashboardError}</p>
+            )}
+
+            {dashboard && (
+              <>
+                <div className="dashboard-stats">
+                  <div className="dashboard-stat">
+                    <span>Users</span>
+                    <strong>{dashboard.counts.users}</strong>
+                  </div>
+                  <div className="dashboard-stat">
+                    <span>Registered devices</span>
+                    <strong>{dashboard.counts.devices}</strong>
+                  </div>
+                  <div className="dashboard-stat">
+                    <span>Unassigned devices</span>
+                    <strong>{dashboard.counts.unassignedDevices}</strong>
+                  </div>
+                </div>
+
+                {dashboard.users.length === 0 ? (
+                  <p className="empty-file-list">No Google users are registered yet.</p>
+                ) : (
+                  <div className="dashboard-user-list">
+                    {dashboard.users.map((user) => (
+                      <section className="dashboard-user-card" key={user.id}>
+                        <div className="dashboard-user-heading">
+                          <div>
+                            <h3>{user.name}</h3>
+                            <p>{user.email}</p>
+                          </div>
+                          <span className="user-device-count">
+                            {user.devices.length} device{user.devices.length === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                        {user.devices.length === 0 ? (
+                          <p className="empty-device-list">No devices registered.</p>
+                        ) : (
+                          <div className="file-list-scroll">
+                            <table className="file-list dashboard-device-table">
+                              <thead>
+                                <tr>
+                                  <th>Device / App ID</th>
+                                  <th>Product</th>
+                                  <th>Registration</th>
+                                  <th>ESP32 hello</th>
+                                  <th>Display file</th>
+                                  <th>Log file</th>
+                                </tr>
+                              </thead>
+                              <tbody>{user.devices.map(renderDeviceRow)}</tbody>
+                            </table>
+                          </div>
+                        )}
+                      </section>
+                    ))}
+                  </div>
+                )}
+
+                {dashboard.unassignedDevices.length > 0 && (
+                  <section className="unassigned-devices">
+                    <h3>Unassigned devices</h3>
+                    <div className="file-list-scroll">
+                      <table className="file-list dashboard-device-table">
+                        <thead>
+                          <tr>
+                            <th>Device / App ID</th>
+                            <th>Product</th>
+                            <th>Registration</th>
+                            <th>ESP32 hello</th>
+                            <th>Display file</th>
+                            <th>Log file</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {dashboard.unassignedDevices.map(renderDeviceRow)}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
+              </>
+            )}
+          </section>
+        ) : isListPage ? (
           <section className="upload-card">
             <h2>
               <HoverText text={currentPage.heading} />
@@ -652,7 +910,7 @@ function App() {
             placeholder="Enter API key"
           />
           <span className="input-hint">
-            Required for preparation and final upload requests.
+            Required for dashboard, preparation, file lists and upload requests.
           </span>
         </label>
 
