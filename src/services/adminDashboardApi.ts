@@ -1,3 +1,5 @@
+import { savePreparedFileLocally } from './adminFilesApi';
+
 export interface AdminDashboardDevice {
   deviceId: string;
   appId: string;
@@ -194,4 +196,77 @@ export async function requestDisplayFile(
     }
   }
   throw new Error('No response from the device. Please try again.');
+}
+
+export interface LogFileRecord {
+  deviceId: string;
+  fileNumber: number;
+  fileName: string;
+}
+
+interface LogTransfer {
+  status: 'receiving' | 'ready' | 'not_found' | 'no_response' | 'failed';
+  error?: string;
+}
+
+export async function getLogFiles(adminApiKey: string): Promise<LogFileRecord[]> {
+  const response = await fetch('/api/admin/log-files', {
+    headers: getAdminHeaders(adminApiKey),
+  });
+  return (await readJsonResponse(response)) as LogFileRecord[];
+}
+
+// Resolves when the backend has saved the whole file; otherwise throws the reason.
+export async function requestLogFile(
+  deviceId: string,
+  fileNumber: number,
+  adminApiKey: string,
+): Promise<void> {
+  const deviceUrl = `/api/admin/devices/${encodeURIComponent(deviceId)}`;
+  const headers = getAdminHeaders(adminApiKey);
+  await readJsonResponse(
+    await fetch(`${deviceUrl}/log-files/${fileNumber}`, { method: 'POST', headers }),
+  );
+
+  let transfer: LogTransfer | null;
+  do {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    transfer = (await readJsonResponse(
+      await fetch(`${deviceUrl}/log-transfer`, { headers }),
+    )) as LogTransfer | null;
+  } while (transfer?.status === 'receiving');
+
+  if (transfer?.status === 'ready') return;
+  if (transfer?.status === 'not_found') {
+    throw new Error('This file does not exist on the ESP32.');
+  }
+  if (transfer?.status === 'no_response') {
+    const { alive } = (await readJsonResponse(
+      await fetch(`${deviceUrl}/alive`, { headers }),
+    )) as { alive: boolean };
+    throw new Error(
+      alive
+        ? 'The ESP32 is online but did not send the file. Please try again.'
+        : 'The ESP32 is offline.',
+    );
+  }
+  throw new Error(transfer?.error ?? 'The log file request failed. Please try again.');
+}
+
+export async function downloadLogFile(
+  file: LogFileRecord,
+  adminApiKey: string,
+): Promise<void> {
+  const fileUrl = `/api/admin/devices/${encodeURIComponent(file.deviceId)}/log-files/${file.fileNumber}`;
+  const headers = getAdminHeaders(adminApiKey);
+  const response = await fetch(`${fileUrl}/download`, { headers });
+  if (!response.ok) {
+    await readJsonResponse(response);
+  }
+  await savePreparedFileLocally(
+    new File([await response.blob()], file.fileName, { type: 'application/octet-stream' }),
+    { description: 'Log file', accept: { 'application/octet-stream': ['.bin'] } },
+  );
+  // The file is on this computer now, so remove it from the database.
+  await readJsonResponse(await fetch(fileUrl, { method: 'DELETE', headers }));
 }
