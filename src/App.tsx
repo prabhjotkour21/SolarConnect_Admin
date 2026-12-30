@@ -11,10 +11,14 @@ import {
   type PreparedAdminFile,
 } from './services/adminFilesApi';
 import {
+  downloadLogFile,
   getAdminDashboard,
+  getLogFiles,
   requestDisplayFile,
+  requestLogFile,
   type AdminDashboardDevice,
   type AdminDashboardSnapshot,
+  type LogFileRecord,
 } from './services/adminDashboardApi';
 
 const ADMIN_USERNAME = 'admin';
@@ -86,6 +90,14 @@ function App() {
     text: string;
   } | null>(null);
 
+  const [logFileNumbers, setLogFileNumbers] = useState<Record<string, string>>({});
+  const [logFiles, setLogFiles] = useState<LogFileRecord[]>([]);
+  const [logMessage, setLogMessage] = useState<{
+    deviceId: string;
+    status: 'info' | 'success' | 'error';
+    text: string;
+  } | null>(null);
+
   function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -113,6 +125,9 @@ function App() {
     setFileRecords(null);
     setDashboard(null);
     setDisplayFile(null);
+    setLogFileNumbers({});
+    setLogFiles([]);
+    setLogMessage(null);
     setDashboardError('');
     setActivePage('dashboard');
     setIsPasswordVisible(false);
@@ -266,6 +281,7 @@ function App() {
     setDashboardError('');
     try {
       setDashboard(await getAdminDashboard(adminApiKey));
+      setLogFiles(await getLogFiles(adminApiKey));
     } catch (error) {
       setDashboardError(
         error instanceof Error ? error.message : 'Could not load users and devices.',
@@ -285,6 +301,39 @@ function App() {
         deviceId,
         status: 'error',
         text: error instanceof Error ? error.message : 'Could not request the display file.',
+      });
+    }
+  }
+
+  async function handleLogRequest(deviceId: string) {
+    setLogMessage({ deviceId, status: 'info', text: 'Receiving the file...' });
+    try {
+      await requestLogFile(deviceId, Number(logFileNumbers[deviceId]), adminApiKey);
+      setLogFiles(await getLogFiles(adminApiKey));
+      setLogMessage({
+        deviceId,
+        status: 'success',
+        text: 'File received. You can download it now.',
+      });
+    } catch (error) {
+      setLogMessage({
+        deviceId,
+        status: 'error',
+        text: error instanceof Error ? error.message : 'Could not request the log file.',
+      });
+    }
+  }
+
+  async function handleLogDownload(logFile: LogFileRecord) {
+    try {
+      await downloadLogFile(logFile, adminApiKey);
+      setLogFiles(await getLogFiles(adminApiKey));
+      setLogMessage(null);
+    } catch (error) {
+      setLogMessage({
+        deviceId: logFile.deviceId,
+        status: 'error',
+        text: error instanceof Error ? error.message : 'Could not download the log file.',
       });
     }
   }
@@ -327,14 +376,49 @@ function App() {
                 max="9999"
                 placeholder="File no."
                 aria-label={`Log file number for ${device.deviceId}`}
+                value={logFileNumbers[device.deviceId] ?? ''}
+                onChange={(event) =>
+                  setLogFileNumbers({
+                    ...logFileNumbers,
+                    [device.deviceId]: event.target.value,
+                  })
+                }
               />
-              {/* TODO: connect when the log file API is ready. */}
-              <button className="secondary-button" type="button" disabled>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => void handleLogRequest(device.deviceId)}
+                disabled={
+                  !/^[0-9]{1,4}$/.test(logFileNumbers[device.deviceId] ?? '') ||
+                  logMessage?.status === 'info'
+                }
+              >
                 Request
               </button>
+              {logFiles
+                .filter((logFile) => logFile.deviceId === device.deviceId)
+                .map((logFile) => (
+                  <button
+                    key={logFile.fileNumber}
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => void handleLogDownload(logFile)}
+                  >
+                    Download log file {String(logFile.fileNumber).padStart(4, '0')}
+                  </button>
+                ))}
             </div>
           </td>
         </tr>
+        {logMessage?.deviceId === device.deviceId && (
+          <tr>
+            <td colSpan={6}>
+              <p className={`form-message ${logMessage.status}`} role="status">
+                {logMessage.text}
+              </p>
+            </td>
+          </tr>
+        )}
         {displayFile?.deviceId === device.deviceId && (
           <tr>
             <td colSpan={6}>
@@ -347,7 +431,7 @@ function App() {
                       href={`data:text/plain;charset=utf-8,${encodeURIComponent(displayFile.text)}`}
                       download={`${device.deviceId}-display.txt`}
                     >
-                      Download
+                      Download display file
                     </a>
                   </div>
                   {/* Every packet starts with ##, so show one packet per line. */}
