@@ -10,7 +10,7 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color-scheme: light;
+  color-scheme: only light;
 }
 
 * {
@@ -29,13 +29,6 @@ body {
   position: relative;
   min-height: 100vh;
   background-color: #f3f5f6;
-  background-image:
-    linear-gradient(rgba(153, 157, 155, 0.38), rgb(243 247 245 / 38%)),
-    url("");
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: cover;
-  background-attachment: fixed;
 }
 #root {
   position: relative;
@@ -111,11 +104,5 @@ input {
   body::before,
   body::after {
     animation: none;
-  }
-}
-
-@media (max-width: 700px) {
-  body {
-    background-attachment: scroll;
   }
 }
