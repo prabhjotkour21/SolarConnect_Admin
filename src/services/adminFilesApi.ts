@@ -321,17 +321,18 @@ export async function prepareAdminFile(
   };
 }
 
-export async function savePreparedFileLocally(file: File): Promise<boolean> {
+export async function savePreparedFileLocally(
+  file: File,
+  fileType: { description: string; accept: Record<string, string[]> } = {
+    description: 'Prepared binary file',
+    accept: { 'application/octet-stream': ['.bin'] },
+  },
+): Promise<boolean> {
   const saveWindow = window as WindowWithSaveFilePicker;
   if (saveWindow.showSaveFilePicker) {
     const handle = await saveWindow.showSaveFilePicker({
       suggestedName: file.name,
-      types: [
-        {
-          description: 'Prepared binary file',
-          accept: { 'application/octet-stream': ['.bin'] },
-        },
-      ],
+      types: [fileType],
     });
     const writable = await handle.createWritable();
     await writable.write(file);
