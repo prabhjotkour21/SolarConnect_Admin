@@ -204,6 +204,11 @@ export interface LogFileRecord {
   fileName: string;
 }
 
+// null = offline, 0 = no log files.
+interface DeviceStatus {
+  lastFileNumber: number | null;
+}
+
 interface LogTransfer {
   status: 'receiving' | 'ready' | 'not_found' | 'no_response' | 'failed';
   error?: string;
@@ -216,17 +221,40 @@ export async function getLogFiles(adminApiKey: string): Promise<LogFileRecord[]>
   return (await readJsonResponse(response)) as LogFileRecord[];
 }
 
+function requireLogFiles(lastFileNumber: number | null): number {
+  if (lastFileNumber === null) throw new Error('The device is offline.');
+  if (lastFileNumber === 0) throw new Error('No log files on the device.');
+  return lastFileNumber;
+}
+
+// Returns the last log file number; throws when the device is offline or has no files.
+export async function connectDevice(
+  deviceId: string,
+  adminApiKey: string,
+): Promise<number> {
+  const response = await fetch(`/api/admin/devices/${encodeURIComponent(deviceId)}/status`, {
+    headers: getAdminHeaders(adminApiKey),
+  });
+  const { lastFileNumber } = (await readJsonResponse(response)) as DeviceStatus;
+  return requireLogFiles(lastFileNumber);
+}
+
 // Resolves when the backend has saved the whole file; otherwise throws the reason.
 export async function requestLogFile(
   deviceId: string,
   fileNumber: number,
   adminApiKey: string,
+  onStatus: (lastFileNumber: number | null) => void,
 ): Promise<void> {
   const deviceUrl = `/api/admin/devices/${encodeURIComponent(deviceId)}`;
   const headers = getAdminHeaders(adminApiKey);
-  await readJsonResponse(
+  const { lastFileNumber } = (await readJsonResponse(
     await fetch(`${deviceUrl}/log-files/${fileNumber}`, { method: 'POST', headers }),
-  );
+  )) as DeviceStatus;
+  onStatus(lastFileNumber);
+  if (fileNumber > requireLogFiles(lastFileNumber)) {
+    throw new Error('This file does not exist on the device.');
+  }
 
   let transfer: LogTransfer | null;
   do {
@@ -238,17 +266,15 @@ export async function requestLogFile(
 
   if (transfer?.status === 'ready') return;
   if (transfer?.status === 'not_found') {
-    throw new Error('This file does not exist on the ESP32.');
+    throw new Error('This file does not exist on the device.');
   }
   if (transfer?.status === 'no_response') {
-    const { alive } = (await readJsonResponse(
-      await fetch(`${deviceUrl}/alive`, { headers }),
-    )) as { alive: boolean };
-    throw new Error(
-      alive
-        ? 'The ESP32 is online but did not send the file. Please try again.'
-        : 'The ESP32 is offline.',
-    );
+    const status = (await readJsonResponse(
+      await fetch(`${deviceUrl}/status`, { headers }),
+    )) as DeviceStatus;
+    onStatus(status.lastFileNumber);
+    requireLogFiles(status.lastFileNumber);
+    throw new Error('The device is online but did not send the file. Please try again.');
   }
   throw new Error(transfer?.error ?? 'The log file request failed. Please try again.');
 }
