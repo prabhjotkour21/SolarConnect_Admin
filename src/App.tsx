@@ -1,4 +1,4 @@
-import { Fragment, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Fragment, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import './App.css';
 import { uploadSetupFile } from './services/setupFileApi';
 import {
@@ -11,6 +11,7 @@ import {
   type PreparedAdminFile,
 } from './services/adminFilesApi';
 import {
+  connectDevice,
   downloadLogFile,
   getAdminDashboard,
   getLogFiles,
@@ -23,6 +24,7 @@ import {
 
 const ADMIN_USERNAME = 'admin';
 const ADMIN_PASSWORD = 'admin123';
+const CONNECTION_TIME_MS = 15 * 60 * 1000;
 
 type AdminPage =
   | 'dashboard'
@@ -90,6 +92,9 @@ function App() {
     text: string;
   } | null>(null);
 
+  // Last log file number of each connected device; null = not connected.
+  const [connections, setConnections] = useState<Record<string, number | null>>({});
+  const connectionTimers = useRef<Record<string, number>>({});
   const [logFileNumbers, setLogFileNumbers] = useState<Record<string, string>>({});
   const [logFiles, setLogFiles] = useState<LogFileRecord[]>([]);
   const [logMessage, setLogMessage] = useState<{
@@ -125,6 +130,7 @@ function App() {
     setFileRecords(null);
     setDashboard(null);
     setDisplayFile(null);
+    setConnections({});
     setLogFileNumbers({});
     setLogFiles([]);
     setLogMessage(null);
@@ -305,10 +311,39 @@ function App() {
     }
   }
 
+  async function handleConnect(deviceId: string) {
+    setLogMessage({ deviceId, status: 'info', text: 'Checking the device...' });
+    try {
+      const lastFileNumber = await connectDevice(deviceId, adminApiKey);
+      setConnections((current) => ({ ...current, [deviceId]: lastFileNumber }));
+      window.clearTimeout(connectionTimers.current[deviceId]);
+      connectionTimers.current[deviceId] = window.setTimeout(
+        () => setConnections((current) => ({ ...current, [deviceId]: null })),
+        CONNECTION_TIME_MS,
+      );
+      setLogMessage(null);
+    } catch (error) {
+      setLogMessage({
+        deviceId,
+        status: 'error',
+        text: error instanceof Error ? error.message : 'Could not connect to the device.',
+      });
+    }
+  }
+
   async function handleLogRequest(deviceId: string) {
     setLogMessage({ deviceId, status: 'info', text: 'Receiving the file...' });
     try {
-      await requestLogFile(deviceId, Number(logFileNumbers[deviceId]), adminApiKey);
+      await requestLogFile(
+        deviceId,
+        Number(logFileNumbers[deviceId]),
+        adminApiKey,
+        // Update the range, but do not reconnect a device whose 15 minutes are over.
+        (lastFileNumber) =>
+          setConnections((current) =>
+            current[deviceId] ? { ...current, [deviceId]: lastFileNumber } : current,
+          ),
+      );
       setLogFiles(await getLogFiles(adminApiKey));
       setLogMessage({
         deviceId,
@@ -339,6 +374,8 @@ function App() {
   }
 
   function renderDeviceRow(device: AdminDashboardDevice) {
+    const lastFileNumber = connections[device.deviceId];
+    const logFileNumber = logFileNumbers[device.deviceId] ?? '';
     return (
       <Fragment key={device.deviceId}>
         <tr>
@@ -369,32 +406,46 @@ function App() {
           </td>
           <td>
             <div className="log-file-control">
-              <input
-                className="log-file-input"
-                type="number"
-                min="0"
-                max="9999"
-                placeholder="File no."
-                aria-label={`Log file number for ${device.deviceId}`}
-                value={logFileNumbers[device.deviceId] ?? ''}
-                onChange={(event) =>
-                  setLogFileNumbers({
-                    ...logFileNumbers,
-                    [device.deviceId]: event.target.value,
-                  })
-                }
-              />
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => void handleLogRequest(device.deviceId)}
-                disabled={
-                  !/^[0-9]{1,4}$/.test(logFileNumbers[device.deviceId] ?? '') ||
-                  logMessage?.status === 'info'
-                }
-              >
-                Request
-              </button>
+              {lastFileNumber ? (
+                <>
+                  <input
+                    className="log-file-input"
+                    type="number"
+                    min="1"
+                    max={lastFileNumber}
+                    placeholder="File no."
+                    aria-label={`Log file number for ${device.deviceId}`}
+                    value={logFileNumber}
+                    onChange={(event) => {
+                      const { value } = event.target;
+                      if (/^([1-9][0-9]{0,3})?$/.test(value) && Number(value) <= lastFileNumber) {
+                        setLogFileNumbers({ ...logFileNumbers, [device.deviceId]: value });
+                      }
+                    }}
+                  />
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => void handleLogRequest(device.deviceId)}
+                    disabled={
+                      !logFileNumber ||
+                      Number(logFileNumber) > lastFileNumber ||
+                      logMessage?.status === 'info'
+                    }
+                  >
+                    Request
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => void handleConnect(device.deviceId)}
+                  disabled={logMessage?.status === 'info'}
+                >
+                  Connect
+                </button>
+              )}
               {logFiles
                 .filter((logFile) => logFile.deviceId === device.deviceId)
                 .map((logFile) => (
@@ -408,6 +459,11 @@ function App() {
                   </button>
                 ))}
             </div>
+            {lastFileNumber ? (
+              <span className="device-secondary">
+                Device is online. Available log files: 1 to {lastFileNumber}.
+              </span>
+            ) : null}
           </td>
         </tr>
         {logMessage?.deviceId === device.deviceId && (
