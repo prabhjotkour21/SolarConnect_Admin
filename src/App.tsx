@@ -298,9 +298,15 @@ function App() {
   }
 
   async function handleDisplayRequest(deviceId: string) {
-    setDisplayFile({ deviceId, status: 'loading', text: 'Waiting for the device...' });
+    setDisplayFile({ deviceId, status: 'loading', text: 'Checking the device...' });
     try {
-      const text = await requestDisplayFile(deviceId, adminApiKey);
+      const text = await requestDisplayFile(deviceId, adminApiKey, () =>
+        setDisplayFile({
+          deviceId,
+          status: 'loading',
+          text: 'Your device is online. Waiting for the display data...',
+        }),
+      );
       setDisplayFile({ deviceId, status: 'success', text });
     } catch (error) {
       setDisplayFile({
