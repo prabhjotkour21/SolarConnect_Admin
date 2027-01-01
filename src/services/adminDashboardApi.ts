@@ -171,6 +171,7 @@ async function getLatestResponse(
 export async function requestDisplayFile(
   deviceId: string,
   adminApiKey: string,
+  onOnline: () => void,
 ): Promise<string> {
   const deviceUrl = `/api/mqtt/devices/${encodeURIComponent(deviceId)}`;
   const headers = getAdminHeaders(adminApiKey);
@@ -183,6 +184,8 @@ export async function requestDisplayFile(
       body: JSON.stringify({ payload: DISPLAY_REQUEST_PACKET }),
     }),
   );
+  // The backend sends the display request only when the device is online.
+  onOnline();
 
   // The device answers over MQTT, so check once per second for a new response.
   for (let attempt = 0; attempt < DISPLAY_RESPONSE_ATTEMPTS; attempt++) {
